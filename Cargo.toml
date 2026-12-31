@@ -1,0 +1,26 @@
+[package]
+name = "veiled-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Official Rust Bot API v10 client, Raw Gateway v10 client, and zero-code-change Discord migration adapter for Veiled (https://veiled.lol)"
+license = "MIT"
+repository = "https://github.com/veiled-official/veiled.rs"
+homepage = "https://veiled.lol"
+documentation = "https://veiled-official.github.io/veiled.rs/"
+readme = "README.md"
+keywords = ["veiled", "discord", "bot", "api", "gateway"]
+categories = ["api-bindings", "asynchronous", "web-programming::http-client"]
+
+[dependencies]
+ed25519-dalek = "2"
+flate2 = "1"
+futures-util = "0.3"
+hex = "0.4"
+percent-encoding = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+url = "2"

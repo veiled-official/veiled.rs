@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>veiled-rs — Official Rust SDK for Veiled</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0d14;
+        --card: #131724;
+        --text: #e6eaf5;
+        --muted: #9aa4bf;
+        --accent: #7c8cff;
+        --border: #23293d;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 5rem;
+      }
+      h1, h2 {
+        line-height: 1.25;
+      }
+      h1 {
+        font-size: 2.25rem;
+        margin-bottom: 0.5rem;
+      }
+      p.lead {
+        color: var(--muted);
+        font-size: 1.1rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 1.25rem 1.5rem;
+        margin: 1.5rem 0;
+      }
+      pre {
+        background: #080a10;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 1rem;
+        overflow-x: auto;
+        font-size: 0.9rem;
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>veiled-rs</h1>
+      <p class="lead">
+        Official async Rust 2021 Bot API v10 client, Raw Gateway v10 (<code>zlib-stream</code>)
+        client, Ed25519 interaction verifier, and zero-code-change <code>twilight</code> /
+        <code>serenity</code> migration adapter for <a href="https://veiled.lol">Veiled</a>.
+      </p>
+
+      <div class="card">
+        <h2>Install</h2>
+        <pre><code>[dependencies]
+veiled-rs = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"</code></pre>
+      </div>
+
+      <div class="card">
+        <h2>REST v10 + Automatic 429 Backoff</h2>
+        <pre><code>use serde_json::json;
+use veiled_rs::VeiledRestClient;
+
+let rest = VeiledRestClient::new(std::env::var("VEILED_TOKEN")?);
+let me = rest.get_current_user().await?;
+let msg = rest.create_message("400001", &amp;json!({ "content": "Hello Veiled!" })).await?;</code></pre>
+      </div>
+
+      <div class="card">
+        <h2>Raw Gateway v10 (zlib-stream)</h2>
+        <pre><code>use veiled_rs::{opcode, VeiledGatewayClient, DEFAULT_GATEWAY_URL};
+
+let mut gw = VeiledGatewayClient::connect(DEFAULT_GATEWAY_URL, &amp;token, 513).await?;
+while let Some(payload) = gw.next_payload().await? {
+    match payload.op {
+        opcode::HELLO =&gt; gw.identify().await?,
+        opcode::DISPATCH if payload.t.as_deref() == Some("READY") =&gt; {
+            gw.send_heartbeat().await?;
+        }
+        _ =&gt; {}
+    }
+}</code></pre>
+      </div>
+
+      <div class="card">
+        <h2>Zero-Code-Change Twilight / Serenity Compat</h2>
+        <pre><code>use veiled_rs::VeiledCompatConfig;
+
+let compat = VeiledCompatConfig::default();
+assert_eq!(compat.twilight_proxy_url(), "https://api.veiled.lol");
+assert_eq!(compat.serenity_base_url(), "https://api.veiled.lol/api/v10");</code></pre>
+      </div>
+    </main>
+  </body>
+</html>
