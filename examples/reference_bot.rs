@@ -6,13 +6,28 @@ use veiled_rs::{
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let token = std::env::var("VEILED_TOKEN")
+    let token = std::env::var("VEILED_BOT_TOKEN")
+        .or_else(|_| std::env::var("VEILED_TOKEN"))
         .unwrap_or_else(|_| "100001.replace-with-your-bot-token".to_string());
 
-    let compat = VeiledCompatConfig::default();
-    println!("Twilight proxy URL: {}", compat.twilight_proxy_url());
-    println!("Serenity base URL:  {}", compat.serenity_base_url());
-    println!("Gateway v10 URL:    {}", compat.gateway_url());
+    let mut config = VeiledConfig::new(&token);
+    if let Ok(api_base) = std::env::var("VEILED_API_BASE") {
+        if !api_base.trim().is_empty() {
+            config = config.with_api_base(api_base);
+        }
+    }
+    if let Ok(gateway_url) = std::env::var("VEILED_GATEWAY_URL") {
+        if !gateway_url.trim().is_empty() {
+            config = config.with_gateway_url(gateway_url);
+        }
+    }
+
+    let compat = VeiledCompatConfig::new()
+        .with_api_base(config.api_base.clone())
+        .with_gateway_url(config.gateway_url.clone());
+    println!("Twilight proxy host: {}", compat.twilight_proxy_host());
+    println!("Serenity proxy URL:  {}", compat.serenity_proxy_url());
+    println!("Gateway v10 URL:     {}", compat.gateway_url());
 
     let _valid = verify_interaction_signature(
         "0000000000000000000000000000000000000000000000000000000000000000",
@@ -21,7 +36,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         br#"{"type":1}"#,
     );
 
-    let config = VeiledConfig::new(&token);
     let rest = VeiledRestClient::from_config(config.clone());
 
     let me = rest.get_current_user().await?;

@@ -1,6 +1,6 @@
 [package]
 name = "veiled-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Official Rust Bot API v10 client, Raw Gateway v10 client, and zero-code-change Discord migration adapter for Veiled (https://veiled.lol)"
 license = "MIT"
