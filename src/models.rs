@@ -251,3 +251,64 @@ pub struct GatewayPayload {
     #[serde(default)]
     pub t: Option<String>,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn bitfield_u64_permissions_and_flags_preserve_high_bits() {
+        const ADMINISTRATOR: u64 = 1u64 << 3;
+        const MODERATE_MEMBERS: u64 = 1u64 << 40;
+        const SEND_POLLS: u64 = 1u64 << 46;
+        const BEYOND_JS_SAFE_INT: u64 = (1u64 << 53) + 1;
+        const HIGH_BIT_62: u64 = 1u64 << 62;
+
+        let perms: u64 =
+            ADMINISTRATOR | MODERATE_MEMBERS | SEND_POLLS | BEYOND_JS_SAFE_INT | HIGH_BIT_62;
+        let perms_str = perms.to_string();
+        let parsed_perms: u64 = perms_str.parse().expect("parse 64-bit permission string");
+        assert_eq!(parsed_perms, perms);
+        assert_eq!(parsed_perms & MODERATE_MEMBERS, MODERATE_MEMBERS);
+        assert_eq!(parsed_perms & SEND_POLLS, SEND_POLLS);
+        assert_eq!(parsed_perms & HIGH_BIT_62, HIGH_BIT_62);
+        assert_eq!(parsed_perms & 1, 1);
+
+        let member_flags: u64 = (1u64 << 33) | (1u64 << 54) | 1;
+        let member_json = json!({
+            "nick": "bitfield-tester",
+            "roles": ["300001"],
+            "flags": member_flags
+        });
+        let member: GuildMember =
+            serde_json::from_value(member_json).expect("deserialize GuildMember");
+        assert_eq!(member.flags, member_flags);
+
+        let intents: u64 = (1u64 << 0) | (1u64 << 9) | (1u64 << 15) | (1u64 << 40) | (1u64 << 60);
+        let identify = GatewayPayload {
+            op: 2,
+            d: Some(json!({
+                "token": "Bot 100001.secret",
+                "intents": intents
+            })),
+            s: None,
+            t: None,
+        };
+        let encoded = serde_json::to_string(&identify).expect("serialize identify");
+        let decoded: GatewayPayload = serde_json::from_str(&encoded).expect("deserialize identify");
+        assert_eq!(
+            decoded
+                .d
+                .as_ref()
+                .and_then(|d| d.get("intents"))
+                .and_then(Value::as_u64),
+            Some(intents)
+        );
+        assert_eq!(
+            u64::MAX.to_string().parse::<u64>().expect("parse u64::MAX"),
+            u64::MAX
+        );
+    }
+}

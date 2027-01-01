@@ -68,10 +68,19 @@ VEILED_TOKEN="123456789.secret" cargo run --example reference_bot
 
 ## Development & Verification
 
+Run standalone library unit tests (no external conformance server required):
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --lib
+cargo check --examples
+```
+
+When `../veiled-sdk-conformance` is cloned alongside this repository, run the full integration and conformance suite:
+
 ```bash
 cargo test
-cargo check --examples
-cargo clippy --all-targets -- -D warnings
 ```
 
 ## License
