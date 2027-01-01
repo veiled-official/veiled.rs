@@ -791,3 +791,181 @@ impl VeiledRestClient {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::thread;
+
+    use super::*;
+
+    type MockResponse = (u16, Vec<(&'static str, &'static str)>, String);
+
+    fn spawn_mock_http_server(
+        responses: Vec<MockResponse>,
+    ) -> (String, Arc<AtomicUsize>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("local addr").port();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_clone = Arc::clone(&hits);
+
+        let handle = thread::spawn(move || {
+            for (status, headers, body) in responses {
+                let (mut stream, _) = listener.accept().expect("accept connection");
+                hits_clone.fetch_add(1, Ordering::SeqCst);
+
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+
+                let reason = match status {
+                    200 => "OK",
+                    400 => "Bad Request",
+                    401 => "Unauthorized",
+                    403 => "Forbidden",
+                    404 => "Not Found",
+                    429 => "Too Many Requests",
+                    500 => "Internal Server Error",
+                    501 => "Not Implemented",
+                    _ => "Status",
+                };
+
+                let mut raw = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    body.len()
+                );
+                for (k, v) in headers {
+                    raw.push_str(&format!("{k}: {v}\r\n"));
+                }
+                raw.push_str("\r\n");
+                raw.push_str(&body);
+                stream.write_all(raw.as_bytes()).expect("write response");
+                let _ = stream.flush();
+            }
+        });
+
+        (format!("http://127.0.0.1:{port}/api/v10"), hits, handle)
+    }
+
+    #[tokio::test]
+    async fn api_error_normalization_for_4xx_and_5xx() {
+        let cases: Vec<(u16, Option<i64>, &str)> = vec![
+            (400, Some(50035), "Invalid Form Body"),
+            (401, Some(0), "401: Unauthorized"),
+            (403, Some(50013), "Missing Permissions"),
+            (404, Some(10003), "Unknown Channel"),
+            (500, None, "Internal Server Error"),
+            (501, None, "Not Implemented"),
+        ];
+
+        let responses = cases
+            .iter()
+            .map(|(status, code, msg)| {
+                let body = match code {
+                    Some(c) => json!({ "code": c, "message": msg }).to_string(),
+                    None => json!({ "message": msg }).to_string(),
+                };
+                (*status, vec![], body)
+            })
+            .collect();
+
+        let (base_url, hits, handle) = spawn_mock_http_server(responses);
+        let client = VeiledRestClient::from_config(
+            VeiledConfig::new("100001.test-secret").with_api_base(&base_url),
+        )
+        .with_max_retries(0);
+
+        for (expected_status, expected_code, expected_msg) in cases {
+            let err = client
+                .request_json::<Value, Value>(
+                    Method::GET,
+                    &format!("/err/{expected_status}"),
+                    None,
+                    None,
+                )
+                .await
+                .expect_err("expected VeiledError::Api");
+
+            match err {
+                VeiledError::Api {
+                    status,
+                    code,
+                    message,
+                    body,
+                } => {
+                    assert_eq!(status, expected_status);
+                    assert_eq!(code, expected_code);
+                    assert_eq!(message, expected_msg);
+                    assert!(body.contains(expected_msg));
+                }
+                other => panic!("expected VeiledError::Api, got {other:?}"),
+            }
+        }
+
+        handle.join().expect("server thread");
+        assert_eq!(hits.load(Ordering::SeqCst), 6);
+    }
+
+    #[tokio::test]
+    async fn rate_limit_exhausted_after_max_retries() {
+        let body = json!({
+            "message": "You are being rate limited.",
+            "retry_after": 0.01
+        })
+        .to_string();
+
+        let responses = vec![
+            (429, vec![("Retry-After", "0.01")], body.clone()),
+            (429, vec![("Retry-After", "0.01")], body.clone()),
+            (429, vec![("Retry-After", "0.01")], body),
+        ];
+
+        let (base_url, hits, handle) = spawn_mock_http_server(responses);
+        let client = VeiledRestClient::from_config(
+            VeiledConfig::new("100001.test-secret").with_api_base(&base_url),
+        )
+        .with_max_retries(2);
+
+        let err = client
+            .request_json::<Value, Value>(Method::GET, "/test/ratelimit", None, None)
+            .await
+            .expect_err("expected RateLimitExhausted");
+
+        match err {
+            VeiledError::RateLimitExhausted { attempts } => assert_eq!(attempts, 3),
+            other => panic!("expected RateLimitExhausted, got {other:?}"),
+        }
+
+        handle.join().expect("server thread");
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn rate_limit_retries_and_succeeds() {
+        let responses = vec![
+            (
+                429,
+                vec![("Retry-After", "0.01")],
+                json!({ "retry_after": 0.01 }).to_string(),
+            ),
+            (200, vec![], json!({ "ok": true }).to_string()),
+        ];
+
+        let (base_url, hits, handle) = spawn_mock_http_server(responses);
+        let client = VeiledRestClient::from_config(
+            VeiledConfig::new("100001.test-secret").with_api_base(&base_url),
+        )
+        .with_max_retries(2);
+
+        let val: Value = client
+            .request_json::<Value, Value>(Method::GET, "/test/ratelimit", None, None)
+            .await
+            .expect("expected success after retry");
+
+        assert_eq!(val["ok"], json!(true));
+        handle.join().expect("server thread");
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+    }
+}
