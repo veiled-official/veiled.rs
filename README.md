@@ -53,18 +53,27 @@ async fn main() -> veiled_rs::Result<()> {
 use veiled_rs::VeiledCompatConfig;
 
 let compat = VeiledCompatConfig::default();
-let twilight_proxy = compat.twilight_proxy_url(); // "https://api.veiled.lol"
-let serenity_base = compat.serenity_base_url();   // "https://api.veiled.lol/api/v10"
-let gateway_url = compat.gateway_url();           // "wss://gateway.veiled.lol/?v=10&encoding=json&compress=zlib-stream"
+
+// twilight-http expects host:port without scheme plus use_http:
+let twilight_host = compat.twilight_proxy_host();
+let twilight_use_http = compat.twilight_use_http();
+let twilight_gw = compat.twilight_gateway_proxy_url();
+
+// serenity HttpBuilder::proxy expects scheme+host without /api/v10 and ratelimiter_disabled(true):
+let serenity_proxy = compat.serenity_proxy_url();
 ```
+
+For `serenity` 0.12, construct `HttpBuilder::new(token).proxy(compat.serenity_proxy_url()).ratelimiter_disabled(true).build()` and pass it to `ClientBuilder::new_with_http(http, intents)`.
 
 ## Reference Bot
 
 See [examples/reference_bot.rs](examples/reference_bot.rs):
 
 ```bash
-VEILED_TOKEN="123456789.secret" cargo run --example reference_bot
+VEILED_BOT_TOKEN="123456789.secret" cargo run --example reference_bot
 ```
+
+Optional overrides: `VEILED_API_BASE` and `VEILED_GATEWAY_URL` (`VEILED_TOKEN` is also accepted as a fallback).
 
 ## Development & Verification
 

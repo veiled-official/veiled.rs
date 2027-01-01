@@ -45,8 +45,34 @@ impl VeiledCompatConfig {
             .to_string()
     }
 
+    pub fn twilight_proxy_host(&self) -> String {
+        let origin = self.twilight_proxy_url();
+        origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(&origin)
+            .to_string()
+    }
+
+    pub fn twilight_use_http(&self) -> bool {
+        self.api_base.trim().starts_with("http://")
+    }
+
+    pub fn twilight_gateway_proxy_url(&self) -> String {
+        let base = self
+            .gateway_url
+            .split('?')
+            .next()
+            .unwrap_or(&self.gateway_url);
+        base.trim_end_matches('/').to_string()
+    }
+
     pub fn serenity_base_url(&self) -> String {
         self.api_base.trim_end_matches('/').to_string()
+    }
+
+    pub fn serenity_proxy_url(&self) -> String {
+        self.twilight_proxy_url()
     }
 
     pub fn gateway_url(&self) -> &str {
@@ -63,7 +89,9 @@ impl VeiledCompatConfig {
             ("VEILED_GATEWAY_URL", self.gateway_url.clone()),
             ("VEILED_CDN_URL", self.cdn_url.clone()),
             ("TWILIGHT_HTTP_PROXY", self.twilight_proxy_url()),
+            ("TWILIGHT_HTTP_PROXY_HOST", self.twilight_proxy_host()),
             ("SERENITY_API_BASE", self.serenity_base_url()),
+            ("SERENITY_HTTP_PROXY", self.serenity_proxy_url()),
         ]
     }
 }
@@ -76,7 +104,14 @@ mod tests {
     fn computes_twilight_and_serenity_urls() {
         let compat = VeiledCompatConfig::default();
         assert_eq!(compat.twilight_proxy_url(), "https://api.veiled.lol");
+        assert_eq!(compat.twilight_proxy_host(), "api.veiled.lol");
+        assert!(!compat.twilight_use_http());
+        assert_eq!(
+            compat.twilight_gateway_proxy_url(),
+            "wss://gateway.veiled.lol"
+        );
         assert_eq!(compat.serenity_base_url(), "https://api.veiled.lol/api/v10");
+        assert_eq!(compat.serenity_proxy_url(), "https://api.veiled.lol");
         assert_eq!(
             compat.gateway_url(),
             "wss://gateway.veiled.lol/?v=10&encoding=json&compress=zlib-stream"
@@ -90,6 +125,10 @@ mod tests {
             .with_api_base("http://127.0.0.1:4910/api/v10/")
             .with_gateway_url("ws://127.0.0.1:4910/?v=10&encoding=json&compress=zlib-stream");
         assert_eq!(compat.twilight_proxy_url(), "http://127.0.0.1:4910");
+        assert_eq!(compat.twilight_proxy_host(), "127.0.0.1:4910");
+        assert!(compat.twilight_use_http());
+        assert_eq!(compat.twilight_gateway_proxy_url(), "ws://127.0.0.1:4910");
         assert_eq!(compat.serenity_base_url(), "http://127.0.0.1:4910/api/v10");
+        assert_eq!(compat.serenity_proxy_url(), "http://127.0.0.1:4910");
     }
 }
